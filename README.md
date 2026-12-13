@@ -32,3 +32,7 @@ To run on your own iPhone, set `DEVELOPMENT_TEAM` in `project.yml` to your Apple
 ```bash
 xcodebuild test -project TimeChime.xcodeproj -scheme TimeChime -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
