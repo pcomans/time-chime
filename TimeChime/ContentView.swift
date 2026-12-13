@@ -12,13 +12,14 @@ struct ContentView: View {
                 VStack(spacing: 28) {
                     ClockFace(date: context.date)
                     VStack(spacing: 12) {
-                        IntervalBar(
-                            total: controller.settings.announceEvery,
-                            elapsed: controller.isRunning
-                                ? controller.settings.minutesElapsed(at: context.date, calendar: controller.calendar)
-                                : 0,
-                            isRunning: controller.isRunning
-                        )
+                        let elapsed = controller.isRunning
+                            ? controller.settings.minutesElapsed(at: context.date, calendar: controller.calendar)
+                            : 0
+                        IntervalBar(total: controller.settings.announceEvery, elapsed: elapsed,
+                                    isRunning: controller.isRunning)
+                            // Animates the single progress value, so a jump (Start, reopening
+                            // the app) sweeps left to right. Snaps when a new interval starts.
+                            .animation(elapsed < 1.0 / 60 ? nil : .linear(duration: 1), value: elapsed)
                         nextCheckLine(at: context.date)
                     }
                     soundToggles
@@ -246,11 +247,20 @@ struct DayPeriod: Equatable {
 /// full and the current minute's segment fills gradually, so the passing time is
 /// visible, not just audible.
 /// Draws only what it is given; all the timing math lives in ChimeSettings.
-private struct IntervalBar: View {
+///
+/// The bar animates one number, `elapsed`, and redraws every segment from it on each
+/// frame. Going from 0 to 3.5 therefore fills segment 1, then 2, then 3, then half of
+/// 4, in order, instead of all segments growing at once.
+private struct IntervalBar: View, Animatable {
     let total: Int
     /// Minutes since the last time check, with fraction (e.g. 3.5).
-    let elapsed: Double
+    var elapsed: Double
     let isRunning: Bool
+
+    nonisolated var animatableData: Double {
+        get { elapsed }
+        set { elapsed = newValue }
+    }
 
     var body: some View {
         HStack(spacing: total > 5 ? 4 : 6) {
@@ -269,8 +279,6 @@ private struct IntervalBar: View {
             }
         }
         .frame(width: total > 5 ? 280 : 240, height: 8)
-        // Glide between the once-a-second updates; snap when a new interval starts.
-        .animation(elapsed < 1.0 / 60 ? nil : .linear(duration: 1), value: elapsed)
         .opacity(isRunning ? 1 : 0.6)
         .accessibilityHidden(true)
     }
