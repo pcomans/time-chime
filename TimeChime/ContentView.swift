@@ -20,6 +20,10 @@ struct ContentView: View {
                             // Animates the single progress value, so a jump (Start, reopening
                             // the app) sweeps left to right. Snaps when a new interval starts.
                             .animation(elapsed < 1.0 / 60 ? nil : .linear(duration: 1), value: elapsed)
+                            // A different interval is a different bar: swap it instantly
+                            // rather than morphing 5 dashes into 10 or 15.
+                            .id(controller.settings.announceEvery)
+                            .transition(.identity)
                         nextCheckLine(at: context.date)
                     }
                     soundToggles
