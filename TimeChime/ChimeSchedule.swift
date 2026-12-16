@@ -10,11 +10,29 @@ enum ChimeAction: Equatable {
 enum TargetStatus: Equatable {
     case none
     case upcoming(Date)
+    /// During the target minute itself (e.g. the 11:05 check for an 11:05 target).
     case reached(Date)
+    /// Any time after the target minute.
+    case exceeded(Date)
 
     init(target: Date?, now: Date) {
         guard let target else { self = .none; return }
-        self = now < target ? .upcoming(target) : .reached(target)
+        if now < target {
+            self = .upcoming(target)
+        } else if now < target.addingTimeInterval(60) {
+            self = .reached(target)
+        } else {
+            self = .exceeded(target)
+        }
+    }
+
+    /// What to say at a spoken check. "Reached" is said exactly once per target, even
+    /// if the target minute itself was missed (e.g. iOS paused the app); after that
+    /// it's "exceeded". `alreadyReached` is the target "reached" was last said for.
+    static func forAnnouncement(target: Date?, now: Date, alreadyReached: Date?) -> TargetStatus {
+        let status = TargetStatus(target: target, now: now)
+        if case .exceeded(let t) = status, alreadyReached != t { return .reached(t) }
+        return status
     }
 }
 
@@ -83,8 +101,9 @@ struct ChimeSettings: Equatable {
 /// Decides what to play each minute. Holds no settings of its own: it is handed the
 /// current ChimeSettings on every tick.
 ///
-/// Fires once per wall-clock minute boundary: on announcement minutes it speaks the
-/// time; on other minutes it beeps, if beeps are on. If ticks were missed (e.g. the
+/// Fires once per wall-clock minute boundary: on announcement minutes, and on the
+/// target minute whatever the interval, it speaks the time; on other minutes it
+/// beeps, if beeps are on. If ticks were missed (e.g. the
 /// app was suspended), it fires once for the current minute only; it never replays a
 /// backlog.
 struct ChimeSchedule {
@@ -97,7 +116,8 @@ struct ChimeSchedule {
     }
 
     /// Call frequently (about once a second). Returns an action at most once per minute.
-    mutating func tick(now: Date, settings: ChimeSettings, calendar: Calendar) -> ChimeAction? {
+    mutating func tick(now: Date, settings: ChimeSettings, calendar: Calendar,
+                       target: Date? = nil) -> ChimeAction? {
         let minute = Self.minuteIndex(now)
         guard let last = lastMinute else {
             lastMinute = minute
@@ -111,6 +131,9 @@ struct ChimeSchedule {
         guard minute > last else { return nil }
         lastMinute = minute
         if settings.isAnnouncementMinute(now, calendar: calendar) { return .speakTime }
+        // The target minute is always spoken, even off the interval. If ticks were
+        // missed across it, speak now rather than skip it.
+        if let target, (last + 1...minute).contains(Self.minuteIndex(target)) { return .speakTime }
         return settings.beeps ? .beep : nil
     }
 

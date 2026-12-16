@@ -156,4 +156,34 @@ final class ChimeScheduleTests: XCTestCase {
             }
         }
     }
+
+    /// A 10:07 target with 5-minute checks: spoken at 10:05, 10:07 and 10:10,
+    /// and 10:07 is not a beep.
+    func testTargetMinuteIsAlwaysSpoken() {
+        let c = calendar("America/Los_Angeles")
+        var schedule = ChimeSchedule()
+        let target = date(c, 10, 7, 0)
+        let start = date(c, 10, 3, 30)
+        schedule.reset(now: start)
+        var events: [(Int, ChimeAction)] = []
+        for i in 1...(8 * 60) {
+            let now = start.addingTimeInterval(TimeInterval(i))
+            if let a = schedule.tick(now: now, settings: ChimeSettings(), calendar: c, target: target) {
+                events.append((c.component(.minute, from: now), a))
+            }
+        }
+        XCTAssertEqual(events.map(\.0), [4, 5, 6, 7, 8, 9, 10, 11])
+        XCTAssertEqual(events.map(\.1), [.beep, .speakTime, .beep, .speakTime, .beep, .beep, .speakTime, .beep])
+    }
+
+    /// If the app was paused across the target minute, the next tick speaks.
+    func testMissedTargetMinuteSpeaksOnNextTick() {
+        let c = calendar("America/Los_Angeles")
+        var schedule = ChimeSchedule()
+        schedule.reset(now: date(c, 10, 6, 10))
+        XCTAssertEqual(schedule.tick(now: date(c, 10, 8, 2), settings: ChimeSettings(), calendar: c,
+                                     target: date(c, 10, 7, 0)), .speakTime)
+        XCTAssertEqual(schedule.tick(now: date(c, 10, 9, 0), settings: ChimeSettings(), calendar: c,
+                                     target: date(c, 10, 7, 0)), .beep)
+    }
 }

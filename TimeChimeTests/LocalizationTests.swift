@@ -8,7 +8,7 @@ final class LocalizationTests: XCTestCase {
     /// Every user-facing key. Keep in sync with Localizable.xcstrings.
     private let keys = [
         "Start", "Stop", "Beep", "every minute", "Time", "every %lld min", "Next time check at %@", "Volume",
-        "It's %@.", "It's %@. Target: %@.", "It's %@. Target %@ reached.",
+        "It's %@.", "It's %@. Target: %@.", "It's %@. Target %@ reached.", "It's %@. Target %@ exceeded.",
         "Couldn't start audio: %@", "Audio paused (%@). Retrying…", "No speech voice for this language on this iPhone.",
         "Set target time", "Target %@", "Target time", "Spoken with every time check.", "Set target", "Remove",
         "Off",
@@ -134,6 +134,13 @@ final class TargetTimeTests: XCTestCase {
         XCTAssertEqual(TargetStatus(target: nil, now: date(13, 10, 0)), TargetStatus.none)
         XCTAssertEqual(TargetStatus(target: target, now: date(13, 10, 55)), .upcoming(target))
         XCTAssertEqual(TargetStatus(target: target, now: date(13, 11, 0)), .reached(target))
-        XCTAssertEqual(TargetStatus(target: target, now: date(13, 11, 5)), .reached(target))
+        XCTAssertEqual(TargetStatus(target: target, now: date(13, 11, 0, 59)), .reached(target))
+        XCTAssertEqual(TargetStatus(target: target, now: date(13, 11, 1)), .exceeded(target))
+        XCTAssertEqual(TargetStatus(target: target, now: date(13, 11, 5)), .exceeded(target))
+        // "Reached" is said once even when the target minute was missed, then "exceeded".
+        XCTAssertEqual(TargetStatus.forAnnouncement(target: target, now: date(13, 11, 5), alreadyReached: nil),
+                       .reached(target))
+        XCTAssertEqual(TargetStatus.forAnnouncement(target: target, now: date(13, 11, 5), alreadyReached: target),
+                       .exceeded(target))
     }
 }

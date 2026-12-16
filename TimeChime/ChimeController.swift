@@ -21,6 +21,8 @@ final class ChimeController {
     private(set) var isRunning = false
     /// Optional time the user is working toward; spoken with every time check.
     private(set) var target: Date?
+    /// The target that "reached" has been spoken for, so it is said exactly once.
+    @ObservationIgnored private var announcedReached: Date?
 
     /// The only copy of the user's sound settings. The tick reads it every second and
     /// the UI renders from it, so what you see is what plays.
@@ -106,6 +108,7 @@ final class ChimeController {
     /// Sets the target to the next occurrence of the picked hour and minute, or clears it.
     func setTarget(_ picked: Date?) {
         target = picked.map { TargetTime.nextOccurrence(of: $0, after: Date()) }
+        announcedReached = nil
     }
 
     // MARK: - Tick
@@ -113,7 +116,8 @@ final class ChimeController {
     private func tick() {
         let now = Date()
         repairAudioIfNeeded(now: now)
-        guard let action = schedule.tick(now: now, settings: settings, calendar: calendar) else { return }
+        guard let action = schedule.tick(now: now, settings: settings, calendar: calendar, target: target)
+        else { return }
         log.info("tick action: \(String(describing: action))")
         switch action {
         case .beep: audio?.beep()
@@ -152,13 +156,17 @@ final class ChimeController {
         }
         let style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)
         let time = date.formatted(style)
-        let text = switch TargetStatus(target: target, now: date) {
+        let status = TargetStatus.forAnnouncement(target: target, now: date, alreadyReached: announcedReached)
+        if case .reached(let t) = status { announcedReached = t }
+        let text = switch status {
         case .none:
             String(localized: "It's \(time).")
         case .upcoming(let target):
             String(localized: "It's \(time). Target: \(target.formatted(style)).")
         case .reached(let target):
             String(localized: "It's \(time). Target \(target.formatted(style)) reached.")
+        case .exceeded(let target):
+            String(localized: "It's \(time). Target \(target.formatted(style)) exceeded.")
         }
         log.info("speaking [\(voice.language, privacy: .public)]: \(text, privacy: .public)")
         let utterance = AVSpeechUtterance(string: text)
